@@ -1,0 +1,52 @@
+name: Daily Real Estate Scraper Engine
+
+on:
+  schedule:
+    # Run every day at 06:00 AM UTC
+    - cron: '0 6 * * *'
+  workflow_dispatch: # Allows manual trigger from GitHub UI
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Run HaloOglasi Scraper
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node halooglasi_scraper.js
+        continue-on-error: true # Keep running others even if one scraper fails
+
+      - name: Run 4zida Scraper
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node 4zida_scraper.js
+        continue-on-error: true
+
+      - name: Run Nekretnine.rs Scraper
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node nekretnine_scraper.js
+        continue-on-error: true
+
+      # Optional trigger to tell the API server to snapshot daily statistics
+      - name: Trigger Daily API Snapshot Cron
+        run: |
+          curl -X POST "https://api-server-woad-seven.vercel.app/api/v1/cron/snapshot" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" || true
